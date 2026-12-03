@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "test": "node tests/traditionalToChordPro.test.mjs && node tests/songRepository.test.mjs",
-    "test:slides": "node tests/slideMapping.test.mjs",
+    "test:slides": "node tests/slideMapping.test.mjs && node tests/repertoire.test.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },

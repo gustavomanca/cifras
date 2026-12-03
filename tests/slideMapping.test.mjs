@@ -5,7 +5,7 @@ import { transformWithEsbuild } from 'vite'
 
 const source = await readFile(new URL('../src/utils/slideMapping.ts', import.meta.url), 'utf8')
 const { code: outputText } = await transformWithEsbuild(source, 'slideMapping.ts', { target: 'es2020' })
-const { applyMapping, cleanMetadata, findDuplicateSlides, formatarNomePadrao, gerarChaveCanonica, getDuplicateGroups, loadMapping, MAPPING_KEY, LEGACY_MAPPING_KEY, matchesSlide, normalizarTom, parseMappingJson } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
+const { applyMapping, cleanMetadata, findDuplicateSlides, formatarNomePadrao, gerarChaveCanonica, getDuplicateGroups, loadMapping, MAPPING_KEY, LEGACY_MAPPING_KEY, matchesSlide, normalizarTom, parseMappingJson, tomParaBusca } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`)
 
 const first = { id: 'slide-1', slideIndex: 1, titulo: '', artista: '', tom: '', genero: '', andamento: '', tags: [], arquivo: '/cifras/um.jpg' }
 const second = { ...first, id: 'slide-2', slideIndex: 2, arquivo: '/cifras/dois.jpg' }
@@ -141,6 +141,34 @@ test('tom participa das buscas combinadas sem confundir Fm e F#m', () => {
   assert.equal(matchesSlide({ ...first, ...metadata, tom: 'G' }, 'G animada'), true)
   assert.equal(matchesSlide({ ...first, ...metadata, tom: 'Gm' }, 'G animada'), false)
   assert.equal(matchesSlide({ ...first, ...metadata, artista: 'Jorge e Mateus' }, 'jorge e mateus'), true)
+})
+
+test('buscar uma nota exige o tom correspondente mesmo se a letra aparecer no título ou artista', () => {
+  const song = { ...first, titulo: 'Gosto de Você', artista: 'Grupo G', tom: 'Am' }
+  assert.equal(matchesSlide(song, 'G'), false)
+  assert.equal(matchesSlide(song, 'g animada'), false)
+  assert.equal(matchesSlide({ ...song, tom: 'G' }, 'g'), true)
+  assert.equal(matchesSlide({ ...song, tom: 'Gm' }, 'G'), false)
+  assert.equal(matchesSlide({ ...song, tom: 'G' }, 'Gm'), false)
+})
+
+test('filtro de tom combina com texto e sintaxe tom: sem confundir notas e conectivos', () => {
+  const song = { ...first, titulo: 'De Janeiro a Janeiro', artista: 'Jorge e Mateus', tom: 'G (D)', genero: 'Reggae' }
+  assert.equal(matchesSlide(song, 'reggae', 'G'), true)
+  assert.equal(matchesSlide(song, 'reggae', 'Gm'), false)
+  assert.equal(matchesSlide(song, 'tom:G reggae'), true)
+  assert.equal(matchesSlide(song, 'tom:Gm reggae'), false)
+  assert.equal(matchesSlide(song, 'tom:invalido'), false)
+  assert.equal(matchesSlide({ ...song, tom: '' }, '', 'G'), false)
+  assert.equal(matchesSlide(song, 'jorge e mateus'), true)
+  assert.equal(matchesSlide(song, 'janeiro a janeiro'), true)
+  assert.equal(matchesSlide(song, 'JANEIRO A JANEIRO'), true)
+})
+
+test('tom principal aceita observações e acidentes musicais preservando sustenido, bemol e menor', () => {
+  for (const [input, expected] of [['G (D)', 'G'], [' g(d) ', 'G'], ['C#m (E)', 'C#m'], ['F♯m', 'F#m'], ['B♭', 'Bb'], ['Bb', 'Bb'], ['Fm', 'Fm'], ['F#m', 'F#m'], ['Guitarra', ''], ['', '']]) {
+    assert.equal(tomParaBusca(input), expected, input)
+  }
 })
 
 test('JSON e localStorage mantêm o tom normalizado e aceitam registros antigos sem tom', () => {

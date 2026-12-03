@@ -29,6 +29,12 @@ export function normalizarTom(tom: string): string {
   return limpo.charAt(0).toUpperCase() + limpo.slice(1).toLowerCase()
 }
 
+// O tom principal vem antes de observações, como em "G (D)".
+export function tomParaBusca(tom: string): string {
+  const match = tom.trim().replace(/♯/g, '#').replace(/♭/g, 'b').match(/^([a-g](?:#|b)?m?)(?=$|[\s(/])/i)
+  return match ? normalizarTom(match[1]) : ''
+}
+
 export const MAPPING_KEY = 'cifra-palco:slide-metadata:v2'
 export const LEGACY_MAPPING_KEY = 'cifra-palco:slide-titles:v1'
 export type SlideMapping = Record<string, MetadadosCifra>
@@ -133,15 +139,21 @@ export function parseMappingJson(text: string, catalog: MusicaCifra[]): SlideMap
   return mapping
 }
 
-export function matchesSlide(slide: MusicaCifra, query: string): boolean {
+export function matchesSlide(slide: MusicaCifra, query: string, tom = ''): boolean {
+  const slideTom = tomParaBusca(slide.tom)
+  if (tom && (!tomParaBusca(tom) || slideTom !== tomParaBusca(tom))) return false
   const fields = [slide.titulo || `Slide ${slide.slideIndex}`, slide.artista, slide.genero, slide.andamento, ...slide.tags, String(slide.slideIndex)]
   const haystack = fields.map(gerarChaveCanonica).join(' ')
   const words = query.trim().split(/\s+/).filter(Boolean)
   return words.every((word) => {
-    // Preserva a diferença entre Fm e F#m, que a chave canônica remove.
-    const matchesTom = /^[a-g](?:#|b)?m?$/i.test(word)
-      ? normalizarTom(slide.tom) === normalizarTom(word)
-      : normalizarTom(slide.tom).toLowerCase().includes(word.toLowerCase())
-    return matchesTom || haystack.includes(gerarChaveCanonica(word))
+    if (/^tom:/i.test(word)) {
+      const key = tomParaBusca(word.slice(4))
+      return Boolean(key) && slideTom === key
+    }
+    // Em uma frase, "a" e "e" continuam sendo conectivos da busca textual.
+    if (/^[a-g](?:#|b|♯|♭)?m?$/i.test(word) && (words.length === 1 || !['a', 'e'].includes(word.toLowerCase()))) {
+      return slideTom === tomParaBusca(word)
+    }
+    return haystack.includes(gerarChaveCanonica(word))
   })
 }
